@@ -1,0 +1,175 @@
+// Prisma Schema for MineHub
+// Based on TECHNICAL_ARCHITECTURE.md
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// USER MODEL
+// ============================================
+model User {
+  id                String   @id @default(uuid())
+  email             String   @unique
+  passwordHash      String   @map("password_hash")
+  username          String   @unique
+  walletAddress     String?  @map("wallet_address")
+  reputationScore   Int      @default(0) @map("reputation_score")
+  isVerified        Boolean  @default(false) @map("is_verified")
+  verificationToken String?  @map("verification_token")
+  resetToken        String?  @map("reset_token")
+  resetTokenExpiry  DateTime? @map("reset_token_expiry")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  ownedCommunities  Community[]       @relation("CommunityOwner")
+  memberships       CommunityMember[]
+  miningRequests    MiningRequest[]
+  transactions      Transaction[]
+  hardwareProfile   HardwareProfile?
+  refreshTokens     RefreshToken[]
+
+  @@index([email])
+  @@map("users")
+}
+
+// ============================================
+// AUTHENTICATION
+// ============================================
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String   @map("user_id")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@map("refresh_tokens")
+}
+
+// ============================================
+// COMMUNITY MODELS
+// ============================================
+model Community {
+  id              String   @id @default(uuid())
+  name            String
+  description     String?
+  logoUrl         String?  @map("logo_url")
+  ownerId         String   @map("owner_id")
+  cryptocurrency  String
+  commissionRate  Decimal  @db.Decimal(5, 2) @map("commission_rate")
+  memberCount     Int      @default(0) @map("member_count")
+  totalHashrate   BigInt   @default(0) @map("total_hashrate")
+  isVerified      Boolean  @default(false) @map("is_verified")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  owner           User              @relation("CommunityOwner", fields: [ownerId], references: [id])
+  members         CommunityMember[]
+  miningRequests  MiningRequest[]
+
+  @@index([ownerId])
+  @@index([cryptocurrency])
+  @@map("communities")
+}
+
+model CommunityMember {
+  id                      String   @id @default(uuid())
+  communityId             String   @map("community_id")
+  userId                  String   @map("user_id")
+  role                    String   @default("member") // owner, admin, member
+  lendingPercentage       Int      @default(0) @map("lending_percentage")
+  totalContributedHours   Decimal  @default(0) @db.Decimal(10, 2) @map("total_contributed_hours")
+  totalEarned             Decimal  @default(0) @db.Decimal(20, 8) @map("total_earned")
+  joinedAt                DateTime @default(now()) @map("joined_at")
+
+  // Relations
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([communityId, userId])
+  @@index([communityId])
+  @@index([userId])
+  @@map("community_members")
+}
+
+// ============================================
+// MINING MODELS
+// ============================================
+model MiningRequest {
+  id                String    @id @default(uuid())
+  requesterId       String    @map("requester_id")
+  communityId       String    @map("community_id")
+  cryptocurrency    String
+  requestedHashrate BigInt    @map("requested_hashrate")
+  durationMinutes   Int       @map("duration_minutes")
+  status            String    @default("pending") // pending, active, completed, failed, cancelled
+  totalMined        Decimal   @default(0) @db.Decimal(20, 8) @map("total_mined")
+  commissionPaid    Decimal   @default(0) @db.Decimal(20, 8) @map("commission_paid")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  startedAt         DateTime? @map("started_at")
+  completedAt       DateTime? @map("completed_at")
+
+  // Relations
+  requester  User      @relation(fields: [requesterId], references: [id])
+  community  Community @relation(fields: [communityId], references: [id])
+
+  @@index([requesterId])
+  @@index([communityId])
+  @@index([status])
+  @@map("mining_requests")
+}
+
+// ============================================
+// TRANSACTION MODEL
+// ============================================
+model Transaction {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  type           String   // mining, payout, commission, deposit, withdrawal
+  amount         Decimal  @db.Decimal(20, 8)
+  cryptocurrency String
+  status         String   @default("pending") // pending, completed, failed
+  txHash         String?  @map("tx_hash")
+  metadata       Json?    // Store additional transaction data
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([type])
+  @@index([status])
+  @@map("transactions")
+}
+
+// ============================================
+// HARDWARE PROFILE
+// ============================================
+model HardwareProfile {
+  id                 String   @id @default(uuid())
+  userId             String   @unique @map("user_id")
+  cpuModel           String?  @map("cpu_model")
+  cpuCores           Int?     @map("cpu_cores")
+  gpuModel           String?  @map("gpu_model")
+  gpuVramMb          Int?     @map("gpu_vram_mb")
+  totalRamMb         Int?     @map("total_ram_mb")
+  maxSafeCpuPercent  Int      @default(50) @map("max_safe_cpu_percent")
+  maxSafeGpuPercent  Int      @default(70) @map("max_safe_gpu_percent")
+  lastUpdated        DateTime @default(now()) @updatedAt @map("last_updated")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("hardware_profiles")
+}
