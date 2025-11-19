@@ -35,7 +35,9 @@ include_directories(
 # Mining Engine Library
 add_library(mining_engine STATIC
     engine/algorithms/sha256_miner.cpp
-    # Add more algorithm implementations here
+    engine/algorithms/ethash_miner.cpp
+    engine/algorithms/randomx_miner.cpp
+    engine/pool/stratum_client.cpp
 )
 
 target_link_libraries(mining_engine
@@ -44,10 +46,29 @@ target_link_libraries(mining_engine
 
 # Hardware Monitor Library
 add_library(hardware_monitor STATIC
-    # monitor/hardware_monitor.cpp  # To be implemented
+    monitor/hardware_monitor.cpp
 )
 
 target_link_libraries(hardware_monitor
+    Threads::Threads
+)
+
+# API Client Library
+add_library(api_client STATIC
+    api/api_client.cpp
+)
+
+target_link_libraries(api_client
+    CURL::libcurl
+    Threads::Threads
+)
+
+# Resource Lending Library
+add_library(resource_lender STATIC
+    lending/resource_lender.cpp
+)
+
+target_link_libraries(resource_lender
     Threads::Threads
 )
 
@@ -57,7 +78,7 @@ if(ENABLE_CUDA)
     find_package(CUDAToolkit REQUIRED)
 
     add_library(gpu_mining_cuda STATIC
-        # gpu/cuda/sha256_cuda.cu  # To be implemented
+        gpu/cuda/sha256_cuda.cu
     )
 
     target_link_libraries(gpu_mining_cuda
@@ -85,12 +106,14 @@ endif()
 
 # Main daemon executable
 add_executable(minehub-daemon
-    # daemon/main.cpp  # To be implemented
+    daemon/main.cpp
 )
 
 target_link_libraries(minehub-daemon
     mining_engine
     hardware_monitor
+    api_client
+    resource_lender
     Threads::Threads
     OpenSSL::SSL
     OpenSSL::Crypto
@@ -107,17 +130,18 @@ endif()
 
 # CLI tool
 add_executable(minehub-cli
-    # cli/main.cpp  # To be implemented
+    cli/main.cpp
 )
 
 # Benchmarks
 if(ENABLE_BENCHMARKS)
     add_executable(minehub-benchmark
-        # benchmarks/mining_benchmark.cpp  # To be implemented
+        benchmarks/mining_benchmark.cpp
     )
 
     target_link_libraries(minehub-benchmark
         mining_engine
+        Threads::Threads
     )
 endif()
 
@@ -126,14 +150,26 @@ if(ENABLE_TESTS)
     enable_testing()
 
     add_executable(test_sha256
-        # tests/test_sha256.cpp  # To be implemented
+        tests/test_sha256.cpp
     )
 
     target_link_libraries(test_sha256
         mining_engine
+        Threads::Threads
     )
 
     add_test(NAME SHA256Test COMMAND test_sha256)
+
+    add_executable(test_hardware_monitor
+        tests/test_hardware_monitor.cpp
+    )
+
+    target_link_libraries(test_hardware_monitor
+        hardware_monitor
+        Threads::Threads
+    )
+
+    add_test(NAME HardwareMonitorTest COMMAND test_hardware_monitor)
 endif()
 
 # Installation
