@@ -6,6 +6,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { globalLimiter } from './middleware/rateLimit.middleware';
 import authRoutes from './routes/auth.routes';
 import communityRoutes from './routes/community.routes';
+import miningRoutes from './routes/mining.routes';
 import logger from './utils/logger';
 
 export function createApp(): Application {
@@ -50,6 +51,7 @@ export function createApp(): Application {
   const apiPrefix = `/api/${config.apiVersion}`;
   app.use(`${apiPrefix}/auth`, authRoutes);
   app.use(`${apiPrefix}/communities`, communityRoutes);
+  app.use(`${apiPrefix}/mining`, miningRoutes);
 
   // 404 handler
   app.use(notFoundHandler);
