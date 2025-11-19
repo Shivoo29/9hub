@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/lib/stores/authStore';
+import { useWebSocket } from '@/lib/websocket/useWebSocket';
+import { disconnectWebSocket } from '@/lib/websocket/client';
 
 export default function DashboardLayout({
   children,
@@ -11,12 +13,26 @@ export default function DashboardLayout({
 }) {
   const router = useRouter();
   const { isAuthenticated, user, logout } = useAuthStore();
+  const [wsConnected, setWsConnected] = useState(false);
+
+  // Initialize WebSocket connection
+  useWebSocket({
+    enabled: isAuthenticated,
+    onConnect: () => setWsConnected(true),
+    onDisconnect: () => setWsConnected(false),
+  });
 
   useEffect(() => {
     if (!isAuthenticated) {
       router.push('/auth/login');
     }
   }, [isAuthenticated, router]);
+
+  const handleLogout = () => {
+    disconnectWebSocket();
+    logout();
+    router.push('/');
+  };
 
   if (!isAuthenticated) {
     return null;
@@ -49,11 +65,13 @@ export default function DashboardLayout({
               <span className="font-bold hidden sm:inline">
                 {user?.username}
               </span>
+              {wsConnected && (
+                <span className="text-xs bg-brutal-green px-2 py-1 border-2 border-brutal-black font-bold">
+                  LIVE
+                </span>
+              )}
               <button
-                onClick={() => {
-                  logout();
-                  router.push('/');
-                }}
+                onClick={handleLogout}
                 className="font-bold hover:underline"
               >
                 LOGOUT

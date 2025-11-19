@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import miningService from '../services/mining.service';
+import { getWebSocketService } from '../services/websocket.service';
 import logger from '../utils/logger';
 
 export class MiningController {
@@ -23,6 +24,22 @@ export class MiningController {
         userId: req.user.id,
         communityId,
       });
+
+      // Emit WebSocket event to user and community
+      try {
+        const ws = getWebSocketService();
+        ws.emitUserNotification(req.user.id, {
+          type: 'mining_request_created',
+          message: 'Mining request created successfully',
+          requestId: request.id,
+        });
+        ws.emitCommunityUpdate(communityId, {
+          type: 'new_mining_request',
+          request,
+        });
+      } catch (wsError) {
+        logger.warn('Failed to emit WebSocket event', { wsError });
+      }
 
       res.status(201).json({
         status: 'success',
@@ -80,6 +97,19 @@ export class MiningController {
         userId: req.user.id,
       });
 
+      // Emit WebSocket event
+      try {
+        const ws = getWebSocketService();
+        ws.emitMiningStatusChange(request.id, 'active', request);
+        ws.emitUserNotification(req.user.id, {
+          type: 'mining_started',
+          message: 'Mining session started',
+          requestId: request.id,
+        });
+      } catch (wsError) {
+        logger.warn('Failed to emit WebSocket event', { wsError });
+      }
+
       res.status(200).json({
         status: 'success',
         data: { request },
@@ -101,6 +131,19 @@ export class MiningController {
         requestId: request.id,
         userId: req.user.id,
       });
+
+      // Emit WebSocket event
+      try {
+        const ws = getWebSocketService();
+        ws.emitMiningStatusChange(request.id, 'completed', request);
+        ws.emitUserNotification(req.user.id, {
+          type: 'mining_stopped',
+          message: 'Mining session stopped',
+          requestId: request.id,
+        });
+      } catch (wsError) {
+        logger.warn('Failed to emit WebSocket event', { wsError });
+      }
 
       res.status(200).json({
         status: 'success',

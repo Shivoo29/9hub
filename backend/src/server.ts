@@ -1,7 +1,9 @@
+import { createServer } from 'http';
 import { createApp } from './app';
 import { config, validateConfig } from './config';
 import logger from './utils/logger';
 import { PrismaClient } from '@prisma/client';
+import { initWebSocketService } from './services/websocket.service';
 
 const prisma = new PrismaClient();
 
@@ -17,8 +19,17 @@ async function startServer() {
     // Create Express app
     const app = createApp();
 
+    // Create HTTP server
+    const httpServer = createServer(app);
+
+    // Initialize WebSocket service
+    const websocketService = initWebSocketService(httpServer);
+    logger.info('WebSocket service initialized', {
+      connectedClients: websocketService.getConnectedClientsCount()
+    });
+
     // Start server
-    const server = app.listen(config.port, () => {
+    httpServer.listen(config.port, () => {
       logger.info(`Server started successfully`, {
         port: config.port,
         environment: config.nodeEnv,
@@ -30,7 +41,7 @@ async function startServer() {
     const gracefulShutdown = async (signal: string) => {
       logger.info(`${signal} received, shutting down gracefully`);
 
-      server.close(async () => {
+      httpServer.close(async () => {
         await prisma.$disconnect();
         logger.info('Server closed');
         process.exit(0);
